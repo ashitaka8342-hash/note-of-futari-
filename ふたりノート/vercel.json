@@ -1,0 +1,13 @@
+{
+  "functions": {
+    "api/receipt/parse.ts": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/((?!api/|.*\\..*).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
