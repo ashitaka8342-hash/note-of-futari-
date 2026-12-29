@@ -1,0 +1,278 @@
+import { useEffect, useRef, useState } from 'react';
+import { Copy, Download, RotateCcw, Upload, X } from 'lucide-react';
+import { copyTextToClipboard, downloadJsonFile } from '../lib/clipboard';
+import { validateStorageEnvelope } from '../lib/storage';
+import type { Member, StorageEnvelope } from '../types';
+import { PWAInstallSection } from './PWAInstallButton';
+
+interface SettingsSheetProps {
+  open: boolean;
+  envelope: StorageEnvelope;
+  onUpdateNames: (nameA: string, nameB: string) => void;
+  onRequestImport: (data: StorageEnvelope) => void;
+  onRequestReset: () => void;
+  onNotify: (message: string) => void;
+  onClose: () => void;
+}
+
+export function SettingsSheet({
+  open,
+  envelope,
+  onUpdateNames,
+  onRequestImport,
+  onRequestReset,
+  onNotify,
+  onClose,
+}: SettingsSheetProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const memberA: Member = envelope.members[0];
+  const memberB: Member = envelope.members[1];
+
+  const [nameA, setNameA] = useState(memberA.name);
+  const [nameB, setNameB] = useState(memberB.name);
+  const [showPasteBox, setShowPasteBox] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setNameA(envelope.members[0].name);
+      setNameB(envelope.members[1].name);
+      setImportError(null);
+      setPasteText('');
+      setShowPasteBox(false);
+    }
+  }, [open, envelope.members]);
+
+  if (!open) return null;
+
+  const handleSaveNames = (e: React.FormEvent) => {
+    e.preventDefault();
+    const a = nameA.trim() || 'ユーザーA';
+    const b = nameB.trim() || 'ユーザーB';
+    onUpdateNames(a.slice(0, 20), b.slice(0, 20));
+  };
+
+  const handleExportDownload = () => {
+    const json = JSON.stringify(envelope, null, 2);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadJsonFile(`futari-note-backup-${stamp}.json`, json);
+    onNotify('JSONファイルを書き出しました');
+  };
+
+  const handleExportCopy = async () => {
+    const json = JSON.stringify(envelope, null, 2);
+    const ok = await copyTextToClipboard(json);
+    onNotify(ok ? 'JSONデータをコピーしました' : 'コピーできませんでした');
+  };
+
+  const validateAndRequestImport = (rawText: string) => {
+    setImportError(null);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      setImportError('JSONの形式が正しくありません。書き出したファイルをそのまま指定してください。');
+      return;
+    }
+
+    const result = validateStorageEnvelope(parsed);
+    if (!result.ok) {
+      setImportError(result.error);
+      return;
+    }
+    onRequestImport(result.data);
+  };
+
+  const handleFileImport = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      validateAndRequestImport(text);
+    } catch {
+      setImportError('ファイルを読み込めませんでした。');
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/45 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-sheet-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full sm:max-w-lg max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-card border border-hairline shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 pt-3 pb-3 border-b border-hairline shrink-0">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-hairline-strong mx-auto mb-2.5" />
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="settings-sheet-title" className="text-lg font-bold text-ink">
+              設定・バックアップ
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="閉じる"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-ink-muted hover:bg-paper-deep transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-5 pb-sheet-safe space-y-6">
+          {/* Member Names */}
+          <form onSubmit={handleSaveNames} className="space-y-3">
+            <h3 className="text-sm font-bold text-ink">ふたりの表示名</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="member-a-name" className="flex items-center gap-1.5 text-xs font-medium text-indigo-brand mb-1">
+                  <span className="w-2 h-2 rounded-full bg-indigo-brand" aria-hidden="true" />
+                  1人目（藍）
+                </label>
+                <input
+                  id="member-a-name"
+                  type="text"
+                  value={nameA}
+                  maxLength={20}
+                  onChange={(e) => setNameA(e.target.value)}
+                  className="w-full h-11 px-3.5 rounded-xl bg-paper border border-hairline text-ink focus:outline-none focus:ring-2 focus:ring-indigo-brand/30"
+                />
+              </div>
+              <div>
+                <label htmlFor="member-b-name" className="flex items-center gap-1.5 text-xs font-medium text-coral-brand mb-1">
+                  <span className="w-2 h-2 rounded-full bg-coral-brand" aria-hidden="true" />
+                  2人目（コーラル）
+                </label>
+                <input
+                  id="member-b-name"
+                  type="text"
+                  value={nameB}
+                  maxLength={20}
+                  onChange={(e) => setNameB(e.target.value)}
+                  className="w-full h-11 px-3.5 rounded-xl bg-paper border border-hairline text-ink focus:outline-none focus:ring-2 focus:ring-coral-brand/30"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="w-full min-h-[44px] rounded-xl bg-ink text-card text-sm font-bold hover:opacity-92 transition-opacity"
+            >
+              名前を保存する
+            </button>
+          </form>
+
+          {/* PWA Install */}
+          <div className="pt-5 border-t border-hairline space-y-2.5">
+            <h3 className="text-sm font-bold text-ink">ホーム画面に追加（アプリ化）</h3>
+            <PWAInstallSection />
+          </div>
+
+          {/* JSON Export / Import */}
+          <div className="pt-5 border-t border-hairline space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-ink">データバックアップ（JSON）</h3>
+              <p className="mt-1 text-xs text-ink-muted leading-relaxed">
+                端末のブラウザ保存データ（立替 {envelope.expenses.length}件 · 精算履歴{' '}
+                {envelope.settlementLogs.length}件）を書き出し・復元できます。
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleExportDownload}
+                className="min-h-[44px] px-3 rounded-xl border border-hairline-strong bg-paper text-ink text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-paper-deep transition-colors"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>JSON書き出し</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExportCopy()}
+                className="min-h-[44px] px-3 rounded-xl border border-hairline-strong bg-paper text-ink text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-paper-deep transition-colors"
+              >
+                <Copy className="w-4 h-4 shrink-0" />
+                <span>JSONをコピー</span>
+              </button>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                void handleFileImport(file);
+              }}
+            />
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex-1 min-h-[44px] px-3 rounded-xl border border-indigo-brand/30 bg-indigo-soft text-indigo-brand text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-indigo-brand hover:text-white transition-colors"
+              >
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>JSONファイルから復元</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPasteBox((v) => !v);
+                  setImportError(null);
+                }}
+                className="min-h-[44px] px-3 rounded-xl border border-hairline bg-card text-ink-muted text-xs font-medium hover:text-ink transition-colors whitespace-nowrap"
+              >
+                テキスト貼付
+              </button>
+            </div>
+
+            {showPasteBox && (
+              <div className="space-y-2">
+                <textarea
+                  rows={4}
+                  value={pasteText}
+                  onChange={(e) => setPasteText(e.target.value)}
+                  placeholder='{"version": 1, "members": [...], ...}'
+                  className="w-full p-3 rounded-xl bg-paper border border-hairline font-mono text-xs text-ink focus:outline-none focus:ring-2 focus:ring-indigo-brand/30"
+                />
+                <button
+                  type="button"
+                  onClick={() => validateAndRequestImport(pasteText)}
+                  disabled={!pasteText.trim()}
+                  className="w-full min-h-[42px] rounded-xl bg-indigo-brand text-white text-xs font-bold disabled:opacity-45"
+                >
+                  内容を検証して復元へ進む
+                </button>
+              </div>
+            )}
+
+            {importError && (
+              <p className="text-xs text-coral-brand bg-coral-soft border border-coral-brand/25 rounded-xl px-3 py-2">
+                {importError}
+              </p>
+            )}
+          </div>
+
+          {/* Reset */}
+          <div className="pt-5 border-t border-hairline">
+            <button
+              type="button"
+              onClick={onRequestReset}
+              className="w-full min-h-[44px] px-4 rounded-xl border border-coral-brand/30 bg-card text-coral-brand text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-coral-soft transition-colors"
+            >
+              <RotateCcw className="w-4 h-4 shrink-0" />
+              <span>初期サンプルデータに戻す</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
