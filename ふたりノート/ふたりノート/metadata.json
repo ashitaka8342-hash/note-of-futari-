@@ -1,6 +1,0 @@
-{
-  "name": "ふたりノート",
-  "description": "2人で共有して使う、レシートAI読み取り・自動相殺・精算履歴・PWA対応のシンプルな立替・精算メモアプリ。",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
